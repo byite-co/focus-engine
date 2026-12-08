@@ -1,0 +1,14 @@
+focus-engine
+Copyright 2026 The focus-engine Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository bundles third-party files:
+
+- MediaPipe model files from Google, licensed under the Apache License 2.0:
+    android/focus-engine/engine/src/main/assets/face_landmarker.task
+    android/focus-engine/engine/src/main/assets/pose_landmarker_lite.task
+  Sources and checksums are listed in android/focus-engine/README.md.
+
+- Gradle Wrapper (gradlew, gradlew.bat, gradle-wrapper.jar) from the Gradle
+  project, licensed under the Apache License 2.0.

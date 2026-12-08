@@ -1,5 +1,69 @@
 # focus-engine
 
+An on-device engine that measures a learner's inattention and absence using only a phone's front camera.
+It has two parts: a native measurement engine that plugs into a Flutter app (Android first) and a pure-logic Kotlin core.
+
+**Status: early development (v0).** The Android capture pipeline, raw feature logging, the log schema, log replay and the ground-truth diff tool exist.
+State gates and calibration are not implemented yet. There is no stable API and no published library artifact.
+
+Working documents are in Korean; the Korean part of this page starts at [한국어](#한국어).
+Algorithm details live in `docs/focus/` and are not repeated here.
+
+## Data boundary
+
+- Video, image frames and raw landmarks are never written to files, logs or crash reports, and never sent over the network.
+- The engine has no `INTERNET` permission. CI inspects the merged manifest on every pull request that touches the engine.
+- Unit tests fail if frame or landmark types appear outside the pipeline packages (`DataBoundaryTest`) or if a log record gains a raw array field (`SchemaBoundaryTest`).
+- Media files are rejected outside `docs/assets/` by a pre-commit hook and CI.
+
+## What you can reuse
+
+| Path | What it is |
+|---|---|
+| `core/focus-core/` | Pure Kotlin with no Android or `java.*` imports (enforced by a test). Record schema, deterministic log replay, and `gt-diff`, a CLI that scores a session log against a scripted ground-truth timeline second by second. |
+| `android/focus-engine/` | CameraX and MediaPipe Tasks Vision capture pipeline that runs in a camera foreground service with the screen off. Includes the recipe below. |
+| `android/spike-r1/` | A small measurement app. It checks whether a camera foreground service keeps receiving frames with the screen off and locked, whether the fps lock holds, and whether frame timestamps convert to `elapsedRealtime`. |
+
+### MediaPipe Tasks Vision without the INTERNET permission
+
+`com.google.mediapipe:tasks-vision` depends on Google's `datatransport` libraries. They add `INTERNET` and `ACCESS_NETWORK_STATE` to the merged manifest, and MediaPipe uses them to send usage statistics.
+Excluding the dependency alone makes landmarker creation fail with `NoClassDefFoundError`.
+This repository pins `tasks-vision` 1.0.0 and does four things:
+
+1. excludes the `com.google.android.datatransport` group from every configuration,
+2. provides eight no-op stubs for the symbols MediaPipe links against, in `android/focus-engine/engine/src/main/java/com/google/android/datatransport/`,
+3. removes both permissions in the manifest with `tools:node="remove"`,
+4. checks the merged manifest in CI.
+
+The result is checked at build level (merged manifest permissions and dex contents), and the engine runs a landmarker self-check when the service starts.
+The analysis, the stub table and the commands to repeat on a version bump are in the section "MediaPipe 원격 통계 로깅 차단" of [`android/focus-engine/README.md`](android/focus-engine/README.md) and in [`RN-002`](docs/research-notes/RN-002-mediapipe-telemetry-and-jitter.md), both in Korean.
+
+## Build and test
+
+JDK 17 or later. The Android modules also need the Android SDK (`platforms;android-37.2`, `build-tools;37.0.0`).
+
+```sh
+cd core/focus-core
+./gradlew :focus-core:test :gt-diff:test
+./gradlew :gt-diff:installDist
+gt-diff/build/install/gt-diff/bin/gt-diff \
+  --log samples/T2-session.jsonl --gt samples/T2-gt.json --params samples/params.json
+
+cd ../../android/focus-engine
+./gradlew :engine:testDebugUnitTest :devapp:assembleDebug
+```
+
+Debug APKs of the development app are published as prereleases on the Releases page.
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+Licensed under the [Apache License 2.0](LICENSE). Third-party notices are in [NOTICE](NOTICE).
+
+---
+
+## 한국어
+
 스마트폰 전면 카메라 하나로 학습자의 비집중·부재 상태를 측정하는 엔진이다.
 Flutter 앱에 붙는 네이티브 측정 엔진(Android 우선)과 순수 로직 코어로 구성된다.
 설계 기준선과 검증 규칙은 `docs/focus/`에 있고, 알고리즘 세부는 이 문서에 쓰지 않는다.
@@ -10,6 +74,8 @@ Flutter 앱에 붙는 네이티브 측정 엔진(Android 우선)과 순수 로�
 |---|---|
 | `CLAUDE.md` | 세션 공통 규칙. 정본, 수정 범위, 데이터 경계, 시간, 커밋 |
 | `CHANGELOG.md` | v0.2.x 설계 변경 기록. 설계 변경은 여기에만 쌓는다 |
+| `LICENSE`, `NOTICE` | Apache License 2.0 전문과 제3자 파일 고지(MediaPipe 모델, Gradle Wrapper) |
+| `CONTRIBUTING.md` | 외부 기여 안내(영문). 규칙은 `CLAUDE.md` 와 같다 |
 | `docs/focus/` | 정본. `spec-v0.2.0.md`(설계 기준선, 동결)와 `v0-plan-and-gt.md`(v0 작업 분해·GT 검증 규칙). 읽기 전용 |
 | `docs/research-notes/` | 연구노트 `RN-###-제목.md`. 템플릿은 `RN-000-template.md` |
 | `docs/assets/` | 문서용 이미지·영상. 저장소에서 미디어 파일이 허용되는 유일한 위치 |
